@@ -42,7 +42,8 @@ function FlagReport({ item, onFlag, pending }) {
   );
 }
 
-export default function ItemCard({ item, onReturn, onEdit, onFlag, onContact, pending, children }) {
+export default function ItemCard({ item, onReturn, onEdit, onFlag, onContact, onProfile, onToggleSaved, saved, pending, children }) {
+  const [failedImage, setFailedImage] = useState(null);
   const status = item.resolved ? 'Returned' : item.type;
   return (
     <article className="panel item-card">
@@ -55,7 +56,12 @@ export default function ItemCard({ item, onReturn, onEdit, onFlag, onContact, pe
       <h3>{item.title}</h3>
       <p className="item-location">{item.location}</p>
       <p className="muted item-meta">{item.category} · {formatDate(item.date)}{item.pinned ? ' · Pinned' : ''}</p>
-      {item.image && <img className="report-image" src={item.image} alt={item.title} loading="lazy" />}
+      {item.image && (failedImage === item.image ? (
+        <p className="muted">Photo unavailable.</p>
+      ) : (
+        <img className="report-image" src={item.image} alt={item.title} loading="lazy"
+          onError={() => setFailedImage(item.image)} />
+      ))}
 
       <details>
         <summary>View details</summary>
@@ -65,7 +71,16 @@ export default function ItemCard({ item, onReturn, onEdit, onFlag, onContact, pe
         {item.isOwn && item.contact && (
           <p>Contact: <a href={'mailto:' + item.contact}>{item.contact}</a></p>
         )}
-        <p className="muted">{item.isOwn ? 'Your report' : item.author || 'Sample report'}</p>
+        <p className="muted">
+          {onProfile ? (
+            <>
+              {item.isOwn ? 'Your report · ' : 'Posted by '}
+              <button type="button" className="text-button report-author" onClick={() => onProfile(item.authorId)}>
+                {item.author}
+              </button>
+            </>
+          ) : item.isOwn ? 'Your report' : item.author || 'Sample report'}
+        </p>
       </details>
 
       {item.isOwn && !item.resolved && (onEdit || onReturn) && (
@@ -76,9 +91,14 @@ export default function ItemCard({ item, onReturn, onEdit, onFlag, onContact, pe
           </button>}
         </div>
       )}
-      {onContact && (
+      {(onContact || onToggleSaved) && (
         <div className="form-actions card-actions">
-          <button type="button" disabled={pending} onClick={() => onContact(item.id)}>Contact poster</button>
+          {onContact && <button type="button" disabled={pending} onClick={() => onContact(item.id)}>Contact poster</button>}
+          {onToggleSaved && (
+            <button type="button" className="secondary" disabled={pending} onClick={() => onToggleSaved(item.id, saved)}>
+              {saved ? 'Unsave report' : 'Save report'}
+            </button>
+          )}
         </div>
       )}
       {onFlag && <FlagReport item={item} onFlag={onFlag} pending={pending} />}

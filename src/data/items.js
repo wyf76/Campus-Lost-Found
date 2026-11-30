@@ -1,5 +1,25 @@
 export const categories = ['Electronics', 'Bags', 'Keys', 'Clothing', 'Books', 'Other'];
 
+export const campusLocations = {
+  learning_commons: 'Learning Commons',
+  benson_center: 'Benson Center',
+  scdi: 'SCDI',
+  bergin_hall: 'Bergin Hall',
+  heafey_hall: 'Heafey Hall',
+  alumni_science_hall: 'Alumni Science Hall',
+  daly_science_center: 'Daly Science Center',
+  oconnor_hall: "O'Connor Hall",
+  kenna_hall: 'Kenna Hall',
+  vari_hall: 'Vari Hall',
+  lucas_hall: 'Lucas Hall',
+  loyola_hall: 'Loyola Hall',
+  alameda_hall: 'Alameda Hall',
+  dowd_art_building: 'Edward M. Dowd Art and Art History Building',
+  malley_center: 'Malley Center',
+  orradre_library: 'Orradre Library',
+  other: 'Other',
+};
+
 // All sample reports are fictional. New reports are stored separately in the browser.
 export const sampleItems = [
   { id: 'demo-1', title: 'Black everyday backpack', type: 'Lost', category: 'Bags', location: 'Learning Commons', date: '2026-10-20', description: 'A black backpack with a small red keychain, last seen near the study tables on the first floor.', contact: '', resolved: false },

@@ -4,8 +4,10 @@ import AccountForm from './components/AccountForm';
 import ItemCard from './components/ItemCard';
 import MessageInbox from './components/MessageInbox';
 import ModerationDashboard from './components/ModerationDashboard';
+import ProfileDialog from './components/ProfileDialog';
 import ReportForm from './components/ReportForm';
-import { categories, sampleItems } from './data/items';
+import { campusLocations, categories, sampleItems } from './data/items';
+import { useMessageNotifications } from './useMessageNotifications';
 
 const STORAGE_KEY = 'campus-lost-found-reports-v1';
 
@@ -37,7 +39,9 @@ const views = ['All items', 'Lost', 'Found', 'Returned', 'My reports'];
 const reportEndpoints = {
   Returned: '/api/reports/?status=resolved',
   'My reports': '/api/users/me/reports/',
+  Saved: '/api/reports/saved/',
 };
+const defaultFilters = { location: '', from: '', to: '', sort: '' };
 
 export default function App() {
   const [reports, setReports] = useState(loadReports);
@@ -46,6 +50,7 @@ export default function App() {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('All items');
   const [category, setCategory] = useState('All categories');
+  const [advancedFilters, setAdvancedFilters] = useState(defaultFilters);
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState(null);
   const [message, setMessage] = useState('');
@@ -56,6 +61,7 @@ export default function App() {
   const [board, setBoard] = useState(null);
   const [campusView, setCampusView] = useState('board');
   const [initialConversationId, setInitialConversationId] = useState(null);
+  const [profileId, setProfileId] = useState(null);
   const canModerate = campus && Boolean(user?.is_moderator);
   const moderating = canModerate && campusView === 'moderation';
   const messaging = campus && Boolean(user) && campusView === 'messages';
@@ -67,7 +73,11 @@ export default function App() {
     setShowForm(false);
     setEditing(null);
     setCampusView('board');
+    setProfileId(null);
   }, []);
+
+  const { notifications, setVisibleMessages } = useMessageNotifications(campus ? user?.id : undefined, expireSession);
+  const unreadCount = notifications.length;
 
   useEffect(() => {
     try {
@@ -95,9 +105,16 @@ export default function App() {
   useEffect(() => {
     if (!campus || !user || !browsingBoard) return;
     const controller = new AbortController();
-    api(endpoint, { signal: controller.signal }).then(({ reports }) => {
+    const options = { signal: controller.signal };
+    const reportsRequest = api(endpoint, options);
+    const savedRequest = endpoint === reportEndpoints.Saved ? reportsRequest : api(reportEndpoints.Saved, options);
+    Promise.all([reportsRequest, savedRequest]).then(([{ reports }, { reports: savedReports }]) => {
       if (controller.signal.aborted) return;
-      setBoard({ endpoint, userId: user.id, revision, items: reports.map(report => toBoardItem(report, user.id)) });
+      setBoard({
+        endpoint, userId: user.id, revision,
+        items: reports.map(report => toBoardItem(report, user.id)),
+        savedIds: new Set(savedReports.map(report => report.id)),
+      });
     }).catch(error => {
       if (controller.signal.aborted) return;
       if (error.status === 401) {
@@ -114,14 +131,35 @@ export default function App() {
   const canBrowse = !campus || Boolean(user);
   const loading = campus && canBrowse && !boardReady;
   const items = campus ? (boardReady ? board.items || [] : []) : [...reports, ...sampleItems];
+  const { location: locationFilter, from, to, sort } = advancedFilters;
+  const invalidRange = Boolean(from && to && from > to);
   const visibleItems = items.filter(item => {
-    const matchesView = (filter === 'My reports' && item.isOwn)
+    const matchesView = filter === 'Saved'
+      || (filter === 'My reports' && item.isOwn)
       || (filter === 'Returned' && item.resolved)
       || (!item.resolved && (filter === 'All items' || item.type === filter));
     const matchesCategory = category === 'All categories' || item.category === category;
     const text = [item.title, item.location, item.locationDetails, item.description].join(' ').toLowerCase();
-    return matchesView && matchesCategory && text.includes(query.trim().toLowerCase());
+    const matchesLocation = !locationFilter || item.locationCode === locationFilter;
+    const matchesDates = (!from || item.date >= from) && (!to || item.date <= to);
+    return matchesView && matchesCategory && matchesLocation && matchesDates && text.includes(query.trim().toLowerCase());
   });
+  if (sort) {
+    visibleItems.sort((first, second) => {
+      const postedOrder = Date.parse(first.createdAt) - Date.parse(second.createdAt) || first.id - second.id;
+      return sort === 'oldest' ? postedOrder : -postedOrder;
+    });
+  }
+
+  function resetFilters() {
+    setQuery('');
+    setCategory('All categories');
+    setAdvancedFilters(defaultFilters);
+  }
+
+  function changeAdvancedFilter(field, value) {
+    setAdvancedFilters(current => ({ ...current, [field]: value }));
+  }
 
   function closeForm() {
     setShowForm(false);
@@ -137,19 +175,18 @@ export default function App() {
     setBoard(null);
     setUser(undefined);
     setFilter('All items');
-    setQuery('');
-    setCategory('All categories');
+    resetFilters();
     setMessage('');
     setError('');
     setCampusView('board');
+    setProfileId(null);
     closeForm();
   }
 
   function completeReport(text) {
     closeForm();
     setFilter('My reports');
-    setQuery('');
-    setCategory('All categories');
+    resetFilters();
     setMessage(text);
   }
 
@@ -198,9 +235,16 @@ export default function App() {
 
       if (editing?.id === id) closeForm();
       setFilter('Returned');
-      setQuery('');
-      setCategory('All categories');
+      resetFilters();
       setMessage('Item marked as returned. It remains in My reports.');
+    });
+  }
+
+  function toggleSaved(id, saved) {
+    return runAction(async () => {
+      await api('/api/reports/' + id + '/save/', { method: saved ? 'DELETE' : 'POST' });
+      refreshReports();
+      setMessage(saved ? 'Report removed from Saved.' : 'Report added to Saved.');
     });
   }
 
@@ -243,6 +287,7 @@ export default function App() {
       setUser(null);
       setBoard(null);
       setCampusView('board');
+      setProfileId(null);
       closeForm();
     });
   }
@@ -260,6 +305,11 @@ export default function App() {
               <button className="secondary" disabled={pending}
                 onClick={() => openCampusView(messaging ? 'board' : 'messages')}>
                 {messaging ? 'Campus board' : 'Messages'}
+                {!messaging && unreadCount > 0 && (
+                  <span className="unread-count" aria-label={unreadCount === 50 ? '50 or more unread' : unreadCount + ' unread'}>
+                    {unreadCount === 50 ? '50+' : unreadCount}
+                  </span>
+                )}
               </button>
             )}
             {canModerate && (
@@ -306,6 +356,7 @@ export default function App() {
         {campus && user === null && <AccountForm pending={pending} setPending={setPending} onLogin={user => {
           setError('');
           setFilter('All items');
+          resetFilters();
           setBoard(null);
           setUser(user);
         }} />}
@@ -317,7 +368,13 @@ export default function App() {
 
         {messaging && (
           <MessageInbox key={user.id} userId={user.id} initialConversationId={initialConversationId}
-            pending={pending} runAction={runAction} onSessionExpired={expireSession} />
+            pending={pending} runAction={runAction} onSessionExpired={expireSession}
+            notifications={notifications} onVisibleMessages={setVisibleMessages} />
+        )}
+
+        {campus && user && profileId !== null && (
+          <ProfileDialog key={profileId} userId={profileId}
+            onClose={() => setProfileId(null)} onSessionExpired={expireSession} />
         )}
 
         {canBrowse && browsingBoard && showForm && (
@@ -335,13 +392,13 @@ export default function App() {
                 <h2 id="items-heading">Browse items</h2>
                 <p className="muted">{campus ? 'Signed in as ' + user.full_name : 'Explore sample posts or try a practice report.'}</p>
               </div>
-              {!loading && !boardError && (
+              {!loading && !boardError && !invalidRange && (
                 <p className="result-count" role="status">{visibleItems.length} {visibleItems.length === 1 ? 'item' : 'items'}</p>
               )}
             </div>
             <div className="board-controls">
               <div className="view-buttons" role="group" aria-label="Report view">
-                {views.map(value => (
+                {(campus ? [...views, 'Saved'] : views).map(value => (
                   <button type="button" className="view-button" key={value}
                     aria-pressed={value === filter} onClick={() => setFilter(value)}>{value}</button>
                 ))}
@@ -360,6 +417,37 @@ export default function App() {
                   </select>
                 </label>
               </div>
+              {campus && (
+                <details className="advanced-report-filters">
+                  <summary>More filters</summary>
+                  <div className="form-grid">
+                    <label>
+                      Location
+                      <select value={locationFilter} onChange={event => changeAdvancedFilter('location', event.target.value)}>
+                        <option value="">All locations</option>
+                        {Object.entries(campusLocations).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
+                      </select>
+                    </label>
+                    <label>
+                      Sort by
+                      <select value={sort} onChange={event => changeAdvancedFilter('sort', event.target.value)}>
+                        <option value="">Default order</option>
+                        <option value="newest">Newest posted</option>
+                        <option value="oldest">Oldest posted</option>
+                      </select>
+                    </label>
+                    <label>
+                      Date from
+                      <input type="date" value={from} onChange={event => changeAdvancedFilter('from', event.target.value)} />
+                    </label>
+                    <label>
+                      Date to
+                      <input type="date" value={to} onChange={event => changeAdvancedFilter('to', event.target.value)} />
+                    </label>
+                  </div>
+                  <button type="button" className="secondary" onClick={() => setAdvancedFilters(defaultFilters)}>Clear extra filters</button>
+                </details>
+              )}
             </div>
             {loading && <p role="status">Loading reports…</p>}
             {boardError && (
@@ -368,13 +456,16 @@ export default function App() {
                 <button className="secondary" onClick={() => setRevision(current => current + 1)}>Try again</button>
               </div>
             )}
-            {!loading && !boardError && (
+            {invalidRange && <p className="error" role="alert">Date to must be on or after Date from.</p>}
+            {!loading && !boardError && !invalidRange && (
               visibleItems.length ? (
                 <div className="item-list">
                   {visibleItems.map(item => (
                     <ItemCard key={item.id} item={item} pending={pending} onReturn={markReturned}
                       onContact={campus && !item.isOwn && !item.resolved ? contactPoster : undefined}
                       onFlag={campus && !item.isOwn ? flagReport : undefined}
+                      onProfile={campus ? setProfileId : undefined}
+                      onToggleSaved={campus ? toggleSaved : undefined} saved={board?.savedIds?.has(item.id)}
                       onEdit={campus ? item => {
                         setEditing(item);
                         setError('');
@@ -386,8 +477,10 @@ export default function App() {
                 </div>
               ) : (
                 <div className="panel empty">
-                  <h3>No matching reports</h3>
-                  <p className="muted">Try a different search or filter, or report an item.</p>
+                  <h3>{filter === 'Saved' && !items.length ? 'No saved reports yet' : 'No matching reports'}</h3>
+                  <p className="muted">{filter === 'Saved' && !items.length
+                    ? 'Choose Save report on a report card to find it here later.'
+                    : 'Try a different search or filter, or report an item.'}</p>
                 </div>
               )
             )}

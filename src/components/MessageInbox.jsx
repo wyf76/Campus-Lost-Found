@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 
-export default function MessageInbox({ userId, initialConversationId, pending, runAction, onSessionExpired }) {
+const REFRESH_INTERVAL_MS = 5000;
+const EMPTY_MESSAGES = [];
+
+export default function MessageInbox({ userId, initialConversationId, pending, runAction, onSessionExpired, notifications, onVisibleMessages }) {
   const heading = useRef(null);
   const [conversationId, setConversationId] = useState(initialConversationId);
   const [revision, setRevision] = useState(0);
@@ -15,24 +18,51 @@ export default function MessageInbox({ userId, initialConversationId, pending, r
   useEffect(() => {
     const controller = new AbortController();
     const options = { signal: controller.signal };
-    Promise.all([
-      api('/api/conversations/', options),
-      messagePath ? api(messagePath, options) : { messages: [] },
-    ]).then(([{ conversations }, { messages }]) => {
-      if (controller.signal.aborted) return;
-      setInbox({ conversations, messages, conversationId, revision });
-      setLoadError('');
-    }).catch(error => {
-      if (controller.signal.aborted) return;
-      if (error.status === 401) onSessionExpired();
-      else setLoadError(error.message);
-    });
-    return () => controller.abort();
+    let inFlight = false;
+
+    async function loadInbox(showError) {
+      if (inFlight) return;
+      inFlight = true;
+      try {
+        const [{ conversations }, { messages }] = await Promise.all([
+          api('/api/conversations/', options),
+          messagePath ? api(messagePath, options) : { messages: [] },
+        ]);
+        if (controller.signal.aborted) return;
+        setInbox({ conversations, messages, conversationId, revision });
+        setLoadError('');
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        if (error.status === 401) onSessionExpired();
+        else if (showError) setLoadError(error.message);
+      } finally {
+        inFlight = false;
+      }
+    }
+
+    function refreshWhenVisible() {
+      if (!document.hidden) loadInbox(false);
+    }
+
+    loadInbox(true);
+    const timer = window.setInterval(refreshWhenVisible, REFRESH_INTERVAL_MS);
+    document.addEventListener('visibilitychange', refreshWhenVisible);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refreshWhenVisible);
+    };
   }, [conversationId, messagePath, onSessionExpired, revision]);
 
   const conversation = inbox?.conversations.find(entry => entry.id === conversationId);
-  const messages = inbox?.conversationId === conversationId ? inbox.messages : [];
+  const messages = inbox?.conversationId === conversationId ? inbox.messages : EMPTY_MESSAGES;
   const loading = !loadError && (inbox?.conversationId !== conversationId || inbox?.revision !== revision);
+  const unreadConversations = new Set(notifications.map(notification => notification.conversation_id));
+
+  useEffect(() => {
+    onVisibleMessages(conversation ? messages : EMPTY_MESSAGES);
+    return () => onVisibleMessages(EMPTY_MESSAGES);
+  }, [conversation, messages, onVisibleMessages]);
 
   function refresh() {
     setLoadError('');
@@ -89,6 +119,7 @@ export default function MessageInbox({ userId, initialConversationId, pending, r
                 onClick={() => openConversation(entry.id)}>
                 <strong>{entry.report.title}</strong>
                 <span>{entry.other_participant.full_name}{entry.report.is_resolved ? ' · Returned' : ''}</span>
+                {unreadConversations.has(entry.id) && <strong className="unread-label">Unread</strong>}
               </button>
             ))}
           </nav>

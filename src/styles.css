@@ -171,6 +171,18 @@ form { max-width: 650px; }
 .view-button[aria-pressed="true"] { color: #fff; background: var(--red); border-color: var(--red); }
 .filters { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
 .filters label { margin-bottom: 0; }
+.advanced-report-filters { margin-top: 12px; }
+.advanced-report-filters .form-grid { margin-top: 10px; }
+.unread-count {
+  display: inline-block;
+  margin-inline-start: 6px;
+  padding: 1px 7px;
+  border-radius: 99px;
+  background: var(--red);
+  color: #fff;
+  font-size: .76rem;
+}
+.unread-label { color: var(--red-dark); font-size: .8rem; }
 
 .item-list {
   display: grid;
@@ -194,6 +206,10 @@ form { max-width: 650px; }
 .badge.returned { background: #ede9f7; color: #52457e; }
 details { margin-top: 12px; padding-top: 9px; border-top: 1px solid var(--line); font-size: .88rem; }
 .item-card details p { margin-top: 8px; }
+.report-author { padding-block: 0; font-size: inherit; text-decoration: underline; }
+.profile-dialog { width: min(380px, calc(100% - 32px)); overflow-wrap: anywhere; }
+.profile-dialog::backdrop { background: rgb(33 18 20 / 45%); }
+.profile-picture { width: 64px; height: 64px; border-radius: 50%; object-fit: cover; }
 .item-card details form { margin-top: 8px; }
 summary, a { color: var(--red-dark); }
 summary { cursor: pointer; font-weight: 680; }

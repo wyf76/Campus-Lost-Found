@@ -47,10 +47,12 @@ export function toBoardItem(report, userId) {
     locationCode: report.location,
     locationDetails: report.location_details,
     description: report.description,
+    createdAt: report.created_at,
     resolved: report.is_resolved,
     pinned: report.is_pinned,
     image: report.image_url,
     author: report.author.full_name,
+    authorId: report.author.id,
     isOwn: report.author.id === userId,
   };
 }

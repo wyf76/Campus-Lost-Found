@@ -37,9 +37,13 @@ Vite forwards `/api` and `/media` to Django. The campus board uses Django sessio
 
 Signed-in users can flag another user's report. Verified moderator accounts have a **Moderation** button for reviewing flags, browsing report history and statistics, pinning reports, marking reports as returned, and blocking eligible student accounts. Moderators can restore access from **Blocked students**. Escalating a flag to university staff requires SMTP and a configured moderation inbox. See [BACKEND_SETUP.md](BACKEND_SETUP.md) for email settings.
 
-Choose **Contact poster** on another student's open report to start a private conversation. Open **Messages** to read and reply, and use **Refresh messages** to check for replies. Conversations remain readable after an item is marked returned.
+Choose **Contact poster** on another student's open report to start a private conversation. Open **Messages** to read and reply. The inbox checks for replies every few seconds while visible. Conversations remain readable after an item is marked returned.
 
-Saved reports, in-app notifications, and password reset are available in the backend API.
+Use **Forgot password?** on the campus sign-in screen to request a password reset code. In console email mode, read the code in the Django logs.
+
+Save reports to your private **Saved** tab. Use **More filters** to browse by campus location or date range and sort by when reports were posted. When posting or editing a report, you can enter an optional time. Open a report’s details and select the author’s name to view their profile.
+
+An unread badge appears on **Messages** when a reply is waiting. Reading the conversation clears the badge for the messages you’ve viewed.
 
 Use `npm run build` to create the frontend bundle in `dist/`.
 

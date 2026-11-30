@@ -1,24 +1,4 @@
-import { categories } from '../data/items';
-
-const locations = {
-  learning_commons: 'Learning Commons',
-  benson_center: 'Benson Center',
-  scdi: 'SCDI',
-  bergin_hall: 'Bergin Hall',
-  heafey_hall: 'Heafey Hall',
-  alumni_science_hall: 'Alumni Science Hall',
-  daly_science_center: 'Daly Science Center',
-  oconnor_hall: "O'Connor Hall",
-  kenna_hall: 'Kenna Hall',
-  vari_hall: 'Vari Hall',
-  lucas_hall: 'Lucas Hall',
-  loyola_hall: 'Loyola Hall',
-  alameda_hall: 'Alameda Hall',
-  dowd_art_building: 'Edward M. Dowd Art and Art History Building',
-  malley_center: 'Malley Center',
-  orradre_library: 'Orradre Library',
-  other: 'Other',
-};
+import { campusLocations, categories } from '../data/items';
 
 export default function ReportForm({ onSubmit, onCancel, campus, editing, pending }) {
   const today = new Date().toLocaleDateString('en-CA');
@@ -90,12 +70,18 @@ export default function ReportForm({ onSubmit, onCancel, campus, editing, pendin
             Date lost or found
             <input type="date" name="date" defaultValue={editing?.date || today} max={editing?.date > today ? editing.date : today} required />
           </label>
+          {campus && (
+            <label>
+              Time lost or found (optional)
+              <input type="time" name="happened_time" step="1" defaultValue={editing?.time || ''} />
+            </label>
+          )}
           <label>
             Campus location
             {campus ? (
               <select name="location" defaultValue={editing?.locationCode || ''} required>
                 <option value="" disabled>Select a location</option>
-                {Object.entries(locations).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
+                {Object.entries(campusLocations).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
               </select>
             ) : (
               <input name="location" placeholder="e.g. Learning Commons" required maxLength={100} />
